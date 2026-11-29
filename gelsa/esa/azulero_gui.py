@@ -8,16 +8,18 @@ the image so the whole thing fits in a notebook cell::
     colour = azulero_gui.make_azulero_gui(stamps, wcs)
     colour
 
-Every change redraws the image. ``colour.rgb()`` is the current RGB image and
-``colour.transform()`` the :class:`azulero.image.color.Transform` behind it, so
+Every change redraws the image. ``colour.rgb`` is the current RGB image and
+``colour.transform`` the :class:`azulero.api.Transform` behind it, so
 a setting found here can be handed on, e.g. to ``LineMapStudio.apply_transform``.
+
+Only azulero's public Python API (:mod:`azulero.api`) is used.
 """
 import io
 import time
 
 import ipywidgets as widgets
+import azulero.api as azul
 import numpy as np
-from azulero.image import color
 from IPython.display import display
 from matplotlib.figure import Figure
 
@@ -36,7 +38,7 @@ class AzuleroGUI:
         ``(4, ny, nx)`` stack of VIS, NIR_Y, NIR_J, NIR_H stamps.
     wcs : astropy.wcs.WCS
         WCS of the stamps, for the sky axes and for azulero.
-    transform : azulero.image.color.Transform, optional
+    transform : azulero.api.Transform, optional
         Where to start; the studio's defaults if not given.
     image_px : int
         Width of the preview in screen pixels.
@@ -90,7 +92,7 @@ class AzuleroGUI:
             layout=widgets.Layout(width='170px'),
             tooltip="Back to azulero's own Transform defaults, which are "
                     "tuned for wide-field mosaics rather than these stamps")
-        self.w_azulero.on_click(lambda _: self.apply_transform(color.Transform()))
+        self.w_azulero.on_click(lambda _: self.apply_transform(azul.Transform()))
 
         self.image = widgets.Image(
             format='png', layout=widgets.Layout(width=f'{self.image_px}px'))
@@ -127,9 +129,10 @@ class AzuleroGUI:
                 self.w_sharpen, self.w_saturation, self.w_hue, self.w_nir_to_l,
                 self.w_i_to_b, self.w_y_to_g, self.w_j_to_r] + self.w_scaling
 
+    @property
     def transform(self):
-        """Return the :class:`azulero.image.color.Transform` the boxes describe."""
-        return color.Transform(
+        """Return the :class:`azulero.api.Transform` the boxes describe."""
+        return azul.Transform(
             iyjh_scaling=tuple(w.value for w in self.w_scaling),
             sharpen_strength=self.w_sharpen.value,
             nir_to_l=self.w_nir_to_l.value,
@@ -164,6 +167,7 @@ class AzuleroGUI:
             self._suspend = False
         self.refresh()
 
+    @property
     def rgb(self):
         """The RGB image, ``(ny, nx, 3)`` floats in [0, 1], for the current boxes."""
         return self._rgb
@@ -173,7 +177,7 @@ class AzuleroGUI:
         t0 = time.time()
         try:
             self._rgb = compute_continuum_rgb(self.stamps, self.wcs,
-                                              self.transform())
+                                              self.transform)
             fig = Figure(figsize=(3.4, 3.4))
             ax = fig.add_subplot(111, projection=self.wcs)
             ax.imshow(self._rgb, origin='lower', interpolation='nearest')

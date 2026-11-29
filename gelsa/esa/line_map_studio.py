@@ -33,12 +33,11 @@ import os
 import time
 import traceback
 
-import azulero.process as proc
+import azulero.api as azul
 import ipywidgets as widgets
 import matplotlib as mpl
 import numpy as np
 from astropy.wcs.utils import proj_plane_pixel_scales
-from azulero.image import color
 from IPython.display import clear_output, display
 from matplotlib.figure import Figure
 
@@ -95,7 +94,7 @@ PANEL_SLUG = {
 
 # Where the colour transform starts, and what ``Reset colour`` returns to:
 # the azulero defaults with the adjustments that suit these stamps.
-DEFAULT_TRANSFORM = color.Transform(
+DEFAULT_TRANSFORM = azul.Transform(
     stretch=29.0,
     bw=(29.0, 25.0),
     sharpen_strength=2.0,
@@ -261,7 +260,7 @@ def compute_continuum_rgb(stamps, wcs, transform):
     iyjh = np.array(stamps, dtype=np.float32, copy=True)
     iyjh[~np.isfinite(iyjh)] = 0
     with Quiet():
-        bgr = proc.process_iyjh(iyjh, wcs, transform=transform)
+        bgr = azul.process_iyjh(iyjh, wcs=wcs, transform=transform)
     return np.clip(np.asarray(bgr)[:, :, ::-1], 0, 1)
 
 
@@ -1612,9 +1611,10 @@ class LineMapStudio:
     # ------------------------------------------------------------------
     # image construction
     # ------------------------------------------------------------------
+    @property
     def transform(self):
-        """Return the :class:`azulero.image.color.Transform` the sliders describe."""
-        return color.Transform(
+        """Return the :class:`azulero.api.Transform` the sliders describe."""
+        return azul.Transform(
             iyjh_scaling=tuple(w.value for w in self.w_scaling),
             sharpen_strength=self.w_sharpen.value,
             nir_to_l=self.w_nir_to_l.value,
@@ -1632,7 +1632,7 @@ class LineMapStudio:
         """The continuum RGB image for the current transform, cached."""
         if self.stamps is None:
             return None
-        transform = self.transform()
+        transform = self.transform
         key = json.dumps([transform.iyjh_scaling, transform.sharpen_strength,
                           transform.nir_to_l, transform.i_to_b,
                           transform.y_to_g, transform.j_to_r, transform.hue,
@@ -1640,7 +1640,7 @@ class LineMapStudio:
                           transform.bw, transform.neg_overshoot], default=list)
         if key != self._rgb_cache_key:
             self._rgb_cache = compute_continuum_rgb(self.stamps, self.wcs,
-                                                    self.transform())
+                                                    self.transform)
             self._rgb_cache_key = key
         return self._rgb_cache
 
@@ -1927,7 +1927,7 @@ class LineMapStudio:
         self.refresh()
 
     def apply_transform(self, transform):
-        """Load a :class:`azulero.image.color.Transform` into the colour boxes.
+        """Load a :class:`azulero.api.Transform` into the colour boxes.
 
         The boxes are filled with the redraw suspended, so the figure is
         rebuilt once at the end rather than on every box.
@@ -1958,7 +1958,7 @@ class LineMapStudio:
 
     def _on_azulero_defaults(self, _=None):
         """Back to azulero's own untouched ``Transform`` defaults."""
-        self.apply_transform(color.Transform())
+        self.apply_transform(azul.Transform())
 
     # ------------------------------------------------------------------
     # export
