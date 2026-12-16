@@ -4,6 +4,9 @@ import numpy as np
 from .poly import fast_cheb_coeffs_kernel, fast_cheb_eval, fast_polyval2d
 from .tan_projection import _tan_projection_inverse_jit, _tan_projection_jit
 
+import astropy.units as u
+from astropy.coordinates import SkyCoord, get_body_barycentric_posvel
+from astropy.time import Time
 
 class FrameCoordinates:
     mm_pix_scale = 16.606974929470375  # arcsec/mm
@@ -21,6 +24,8 @@ class FrameCoordinates:
             Detector geometry used for FOV-to-pixel transforms and FOV masking.
         """
         self.params = params
+        self._dva_velocity_kms = None
+        
         if optical_params is not None:
             self.optical_params = optical_params
         if detector_model is not None:
@@ -422,6 +427,36 @@ class FrameCoordinates:
             return res_x[0], res_y[0]
         return res_x, res_y
 
+    def _aberrate_linear(self, ra, dec):
+        """Apply EuclidYc's first-order velocity-aberration transform."""
+        if self._dva_velocity_kms is None:
+            t_start = Time(self.params["DATE-OBS"], scale="utc")
+            t_mid = t_start + 0.5 * float(self.params["EXPTIME"]) * u.s
+        
+            _, earth_velocity = get_body_barycentric_posvel("earth", t_mid)
+            v_earth = earth_velocity.xyz.to_value(u.km / u.s)
+        
+            v_oem = np.array([
+                self.params["VEL_X"],
+                self.params["VEL_Y"],
+                self.params["VEL_Z"],
+            ], dtype=float)
+        
+            self._dva_velocity_kms = v_earth + v_oem
+        
+        velocity = self._dva_velocity_kms
+        c_kms = 299792.458
+        centre = SkyCoord(*self._wcs["crval"], unit="deg")
+        source = SkyCoord(ra, dec, unit="deg")
+
+        kappa = np.dot(velocity, centre.cartesian.xyz.value) / c_kms
+        separation = centre.separation(source)
+        position_angle = centre.position_angle(source)
+        apparent = centre.directional_offset_by(
+            position_angle, (1.0 - kappa) * separation
+        )
+        return apparent.ra.deg, apparent.dec.deg
+        
     def radec_to_fov(self, ra, dec, wavelength, dispersion_order=1):
         """Map sky coordinates and wavelength to FOV mm coordinates.
 
@@ -448,6 +483,9 @@ class FrameCoordinates:
 
         wavelength_arr = np.ones(len(ra)) * wavelength
 
+        if self.params.get("apply_velocity_aberration", False):
+            ra, dec = self._aberrate_linear(ra, dec)
+            
         if dispersion_order not in [0, 1]:
             raise ValueError("Order error")
         xmm_undist, ymm_undist = self.getUndistortedObjectPosition(ra, dec)
