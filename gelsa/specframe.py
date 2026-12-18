@@ -38,6 +38,7 @@ class SpecFrame:
         'apply_persistence_correction': False,
         'persistence_mask_threshold': 30,
         'use_cache': False,
+        'apply_velocity_aberration': True,
     }
 
     dispersion_angles = {
@@ -164,6 +165,11 @@ class SpecFrame:
         self.params['grism_name'] = self._header['GWA_POS'].strip()
         self.params['tilt'] = self._header['GWA_TILT']
         self.params['DATE-OBS'] = self._header['DATE-OBS']
+        self.params['EXPTIME'] = self._header['EXPTIME']
+        self.params['VEL_X'] = self._header['VEL_X']
+        self.params['VEL_Y'] = self._header['VEL_Y']
+        self.params['VEL_Z'] = self._header['VEL_Z']
+        
         try:
             # Look for SIR adjusted pointing center
             self.params['RA'] = self._header['SIR_RA']
